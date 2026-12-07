@@ -377,6 +377,32 @@ test("pump estimate: no COP while the compressor stands still", () => {
   assert.equal(c._model().stats.heat, "0,00 kW");
 });
 
+test("a badge with two figures gives each figure its own graph", () => {
+  const c = card({ ...PUMP, "sensor.imm1_hours": "1234", "sensor.imm2_hours": "56" },
+    { entities: { ...SITE, immersion_hours: ["sensor.imm1_hours", "sensor.imm2_hours"] } });
+  const h = html(c);
+  // heat output: kW opens the heat sensor, COP opens the electricity it is divided by
+  assert.match(h, new RegExp(`<span class="part" data-entity="sensor.${P}_heat_output_power">4,26 kW</span> · <span class="part" data-entity="sensor.${P}_consumed_electrical_power">COP 3,7</span>`));
+  // immersion heater hours: one graph per heater
+  assert.match(h, /<span class="part" data-entity="sensor.imm1_hours">1[\s\u00a0]?234 h<\/span> · <span class="part" data-entity="sensor.imm2_hours">56 h<\/span>/);
+  // the badge itself still opens the first figure when the label is tapped
+  assert.match(h, /class="stat" data-entity="sensor.imm1_hours"/);
+  // tapping a figure opens that figure's entity, not the badge's
+  const opened = [];
+  c.dispatchEvent = (ev) => opened.push(ev.detail.entityId);
+  const el = (ent) => ({ getAttribute: (a) => (a === "data-entity" ? ent : null) });
+  c._onClick({ composedPath: () => [el("sensor.imm2_hours"), el("sensor.imm1_hours")] });
+  assert.deepEqual(opened, ["sensor.imm2_hours"]);
+});
+
+test("a single figure stays one plain value", () => {
+  const c = card({ ...PUMP, [`binary_sensor.${P}_compressor_control_signal`]: "off", [`sensor.${P}_heat_output_power`]: "0", "sensor.imm1_hours": "12" },
+    { entities: { ...SITE, immersion_hours: "sensor.imm1_hours" } });
+  const h = html(c);
+  assert.ok(!h.includes('class="part"'));
+  assert.match(h, /data-entity="sensor.imm1_hours"><div class="lbl">Intern elpatron, totalt<\/div><div class="v">12 h</);
+});
+
 test("header power: a configured meter wins, the pump's estimate fills in without one", () => {
   const withMeter = card(PUMP);
   assert.equal(withMeter._model().power, "1,42 kW");
