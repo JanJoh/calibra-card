@@ -9,7 +9,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "0.9.0";
+const CARD_VERSION = "0.10.0";
 
 // Entity defaults: the thermiagenesis entity ids. Anything else (power meter, price, the
 // valve, the water heater) is site specific and only shown when configured.
@@ -334,14 +334,16 @@ class CalibraCard extends HTMLElement {
     else if (demandRaw === "Heat") chip.tone = "heat";
     else if (demandRaw === "Hot water" || demandRaw === "Anti legionella") chip.tone = "hw";
 
-    const immHours = (Array.isArray(e.immersion_hours) ? e.immersion_hours : e.immersion_hours ? [e.immersion_hours] : [])
-      .map((id) => num(hass, id));
+    const immIds = Array.isArray(e.immersion_hours) ? e.immersion_hours : e.immersion_hours ? [e.immersion_hours] : [];
+    const immHours = immIds.map((id) => num(hass, id));
 
     // The pump's own estimate of what it draws and delivers. A configured power meter still
     // owns the header; without one the estimate takes its place.
     const pumpKw = kw(hass, e.consumed_power), heatKw = kw(hass, e.heat_output);
     const elecKw = pumpKw ?? (e.power && num(hass, e.power) !== null ? num(hass, e.power) / 1000 : null);
     const copNow = running && heatKw > 0 && elecKw > 0.1 ? heatKw / elecKw : null;
+    // COP is computed here, so its figure opens the electricity half of the ratio.
+    const copEntity = pumpKw !== null ? e.consumed_power : e.power;
     const powerEntity = e.power || (pumpKw !== null ? e.consumed_power : null);
 
     return {
@@ -380,6 +382,13 @@ class CalibraCard extends HTMLElement {
         heat: heatKw !== null ? `${fmt(heatKw, 2, "kW", lang)}${copNow !== null ? ` · COP ${fmt(copNow, 1, "", lang)}` : ""}` : null,
         cop: n("cop_day") !== null ? fmt(n("cop_day"), 1, "", lang) : null,
         source: n("source_energy") !== null ? fmt(n("source_energy"), 0, "kWh", lang) : null,
+      },
+      // A badge that shows several figures gives each its own graph: [text, entity] per figure.
+      statParts: {
+        imm: immHours.length > 1 ? immHours.map((h, i) => [fmt(h, 0, "h", lang), immIds[i]]) : null,
+        heat: heatKw !== null && copNow !== null && copEntity
+          ? [[fmt(heatKw, 2, "kW", lang), e.heat_output], [`COP ${fmt(copNow, 1, "", lang)}`, copEntity]]
+          : null,
       },
     };
   }
@@ -645,8 +654,10 @@ class CalibraCard extends HTMLElement {
     const t = this._t, e = this._config.entities;
     const m = this._model();
     const title = this._config.title ?? "Calibra";
-    const stat = (label, value, ent) => value === null ? "" :
-      `<div class="stat"${ent ? ` data-entity="${esc(ent)}"` : ""}><div class="lbl">${esc(label)}</div><div class="v">${esc(value)}</div></div>`;
+    const stat = (label, value, ent, parts) => value === null ? "" :
+      `<div class="stat"${ent ? ` data-entity="${esc(ent)}"` : ""}><div class="lbl">${esc(label)}</div><div class="v">${parts
+        ? parts.map(([v, pe]) => `<span class="part"${pe ? ` data-entity="${esc(pe)}"` : ""}>${esc(v)}</span>`).join(" · ")
+        : esc(value)}</div></div>`;
     const head = [
       [t.outdoor, m.outdoor, e.outdoor],
       [t.power, m.power, m.powerEntity],
@@ -671,8 +682,8 @@ class CalibraCard extends HTMLElement {
         ${stat(t.pumpToday, m.stats.pump, e.energy)}
         ${stat(t.heaterToday, m.stats.heater, e.heater_energy)}
         ${stat(t.brineMin, m.stats.brine, e.brine_in)}
-        ${stat(t.immHours, m.stats.imm, Array.isArray(e.immersion_hours) ? e.immersion_hours[0] : e.immersion_hours)}
-        ${stat(t.heatNow, m.stats.heat, e.heat_output)}
+        ${stat(t.immHours, m.stats.imm, Array.isArray(e.immersion_hours) ? e.immersion_hours[0] : e.immersion_hours, m.statParts.imm)}
+        ${stat(t.heatNow, m.stats.heat, e.heat_output, m.statParts.heat)}
         ${stat(t.copDay, m.stats.cop, e.cop_day)}
         ${stat(t.sourceDay, m.stats.source, e.source_energy)}
       </div>`;
@@ -945,6 +956,7 @@ svg .spin { transform-box: fill-box; transform-origin: center; animation: calibr
 svg .dim text { opacity: 0.6; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .stat { padding: 10px 12px; border-radius: 10px; background: var(--secondary-background-color); cursor: pointer; }
+.stat .part { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--secondary-text-color); }
 .detail { display: flex; flex-direction: column; gap: 12px; }
 .dhead { display: flex; justify-content: space-between; align-items: center; }
 .dtitle { font-size: 16px; font-weight: 500; }

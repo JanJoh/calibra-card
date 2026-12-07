@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.10.0 — unreleased
+## 0.10.0 — 2026-12-07
 
 - **Heat curve.** Tap the radiator box for the pump's heat curve: seven outdoor temperatures and the supply set point at each (`curve_x`, `curve_y`), with the outdoor temperature now marked, what the curve gives there, the pump's calculated set point and the actual supply temperature. The supply limits (`curve_min`, `curve_max`) are stated under the chart. The entities are disabled by default in thermiagenesis; without them nothing changes. The card only reads them, and the chart's points open nothing, since the set points are writable.
+- **One graph per figure.** A tile showing two figures now opens the right graph for each. On "Intern elpatron, totalt", each heater's hours open that heater's sensor; before, both opened heater 1. On "Värme ut nu", the kW opens the heat output, and the COP opens the electricity it's divided by, since COP has no sensor of its own. Tapping the tile's label still opens the first figure. The tappable figures have a faint dotted underline.
 
 ## 0.9.0 — 2026-11-26
 
